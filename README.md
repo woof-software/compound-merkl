@@ -9,9 +9,18 @@ per-user COMP entitlements for a specific Compound version, network, and block
 range. These files are the inputs consumed by Merkl to fund and open claim
 campaigns.
 
+Season incentive campaigns live in their own folders, one per Season. Each holds
+the Merkl snapshot and the matching per-user audit file:
+[`season-1/`](./season-1).
+
 ```
-snapshots/
+snapshots/   # previously accrued (legacy) rewards
 └── rewards-<protocolVersion>-<network>-<rewardTokenPrefix>-<startBlock>-<endBlock>.merkl.json
+audit/       # per-user audits for the legacy snapshots
+└── rewards-<protocolVersion>-<network>-<rewardTokenPrefix>-<startBlock>-<endBlock>.audit.json
+season-1/    # Season 1 snapshot + audit
+├── rewards-v3-offchain-<network>-<rewardTokenPrefix>-<startBlock>-<endBlock>.merkl.json
+└── rewards-v3-offchain-<network>-<rewardTokenPrefix>-<startBlock>-<endBlock>.audit.json
 ```
 
 > The migration changes **only the distribution layer**. The legacy reward
@@ -31,7 +40,8 @@ snapshots/
 
 ## Git LFS required
 
-The large per-user audit datasets under [`audit/`](./audit) are stored with
+The large per-user audit datasets under [`audit/`](./audit) and the Season
+folders (`season-*/*.audit.json`) are stored with
 [Git LFS](https://git-lfs.github.com). Install and initialize it **before**
 cloning so you get the real files instead of small pointer stubs:
 
@@ -48,15 +58,31 @@ If you already cloned without LFS, run `git lfs install` then `git lfs pull`.
 
 **Generating repository:** [`woof-software/compound-aggregator`](https://github.com/woof-software/compound-aggregator) —
 the open-source calculation scripts. See the
-[`HOWTO.md`](https://github.com/woof-software/compound-aggregator/blob/main/HOWTO.md)
+[`HOWTO-REWARDS.md`](https://github.com/woof-software/compound-aggregator/blob/main/HOWTO-REWARDS.md)
 for how to run them and reproduce the snapshots in this repo.
+
+- **Legacy snapshots** (`snapshots/`, `audit/`) are built from on-chain
+  `getRewardOwed` data minus what was already claimed.
+- **Season snapshots** (`season-*/`) are built in the off-chain mode, from the
+  Season's configured COMP/day speeds and on-chain principals. Season 1 uses
+  [`campaigns-v3.season-1.json`](https://github.com/woof-software/compound-aggregator/blob/main/campaigns-v3.season-1.json):
+
+  ```
+  yarn cli:generate:rewards:v3:offchain --config ./campaigns-v3.season-1.json
+  ```
+
+  See [V3 off-chain campaigns](https://github.com/woof-software/compound-aggregator/blob/main/HOWTO-REWARDS.md#v3-off-chain-campaigns-configured-speeds)
+  for the reward logic and the audit fields.
 
 **Address screening:** the 104 sanctioned/OFAC-flagged addresses listed in
 [`blacklist.csv`](./blacklist.csv) are screened out and excluded from all allocations.
+None of them earned rewards in Season 1.
 
 ---
 
 ## Campaigns / snapshots in this repo
+
+### Previously accrued rewards (legacy migration)
 
 | File | Version | Network | Market | Start block | End block | Migrated to Merkl (COMP) |
 | ---- | ------- | ------- | ------ | ----------- | --------- | ------------------------ |
@@ -74,6 +100,17 @@ for how to run them and reproduce the snapshots in this repo.
 > over the period minus COMP already claimed through the legacy on-chain contracts. Each
 > figure is reproducible from the matching [`audit/`](./audit) file
 > (`total.remaining` / `allocationTotal`).
+
+### Season 1
+
+| File | Version | Network | Markets | Start block | End block | Distributed (COMP) |
+| ---- | ------- | ------- | ------- | ----------- | --------- | ------------------ |
+| [`rewards-v3-offchain-mainnet-0xc00e94cb-25935673-26581374.merkl.json`](./season-1/rewards-v3-offchain-mainnet-0xc00e94cb-25935673-26581374.merkl.json) | V3 | Ethereum | 3 markets (USDC, USDT, WETH) | `25935673` | `26581374` | 17,999.999999997623890684 |
+
+Audit: [`rewards-v3-offchain-mainnet-0xc00e94cb-25935673-26581374.audit.json`](./season-1/rewards-v3-offchain-mainnet-0xc00e94cb-25935673-26581374.audit.json)
+(`allocationTotal`, `marketTotals[]`, per-user `recipients[]`, and the campaign
+window and per-market totals under `campaign`). See [Season 1](#season-1-1) for
+the full results.
 
 ---
 
@@ -97,7 +134,7 @@ The only official Merkl app URL is **[app.merkl.xyz](https://app.merkl.xyz)**.
 
 | Network  | Merkl campaign | Start time | End time |
 | -------- | -------------- | ---------- | -------- |
-| Ethereum | `TBD` (opens after Season 1 ends) | `TBD` | `TBD` |
+| Ethereum | `TBD` (link published when the campaign is live) | 2026-12-10 (time `TBD`) UTC | 2027-01-09 (time `TBD`) UTC |
 
 ---
 
@@ -107,6 +144,8 @@ Season 1 is the first fixed **90-day** Merkl-distributed COMP incentive campaign
 on Ethereum V3 markets. Rewards **cannot be claimed during** the Season — they
 accrue, a snapshot is published, and a Merkl claim campaign opens afterward.
 
+**Status:** concluded. The snapshot and audit are in [`season-1/`](./season-1).
+
 | Market | Lending (COMP/day) | Borrowing (COMP/day) |
 | ------ | ------------------ | -------------------- |
 | USDC   | 55                 | 55                   |
@@ -114,9 +153,45 @@ accrue, a snapshot is published, and a Merkl claim campaign opens afterward.
 | WETH   | 10                 | 20                   |
 | **Total** | | **200 COMP/day** |
 
-- **Duration:** 90 days, starting at block `TBD` (`SEASON1_START_BLOCK`).
-- **Max allocation:** **18,000 COMP**.
-- **Claim window:** 30 days after the Season concludes.
+### Window
+
+|       | Block        | Timestamp (UTC)     |
+| ----- | ------------ | ------------------- |
+| Start | `25935673`   | 2026-09-08 22:36:35 |
+| End   | `26581374`   | 2026-12-07 22:36:23 |
+
+Both blocks are included. Season 1 starts at the block right after the legacy
+V3 Ethereum snapshot (end block `25935672`), so there is no gap or overlap with
+the legacy distribution. Rewards accrue from the close of block `25935672`
+(2026-09-08 22:36:23 UTC) through block `26581374`: exactly 90 days
+(7,776,000 seconds).
+
+### Results
+
+| Market | Lending (COMP) | Borrowing (COMP) | Total (COMP) |
+| ------ | -------------- | ---------------- | ------------ |
+| USDC   | 4,950          | 4,950            | 9,900        |
+| USDT   | 2,700          | 2,700            | 5,400        |
+| WETH   | 900            | 1,800            | 2,700        |
+| **Total** | **8,550**   | **9,450**        | **18,000**   |
+
+- **Recipients:** 8,680 addresses.
+- **Distributed:** **17,999.999999997623890684 COMP** (raw `17999999999997623890684`).
+  The difference from 18,000 is integer rounding dust (less than 0.000000003 COMP).
+- **Max allocation:** 18,000 COMP.
+- **Claim window:** 30 days, 2026-12-10 → 2027-01-09 (UTC, times `TBD`).
+
+## Season 2
+
+Season 2 started immediately after Season 1, with no gap, and follows the same
+model (90 days of accrual, snapshot, 30-day Merkl claim campaign).
+
+|       | Block                                | Timestamp (UTC)     |
+| ----- | ------------------------------------ | ------------------- |
+| Start | `26581375`                           | 2026-12-07 22:36:35 |
+| End   | Published with the Season 2 results  | 2027-03-07 22:36:23 |
+
+Season 2 reward speeds: `TBD`.
 
 ---
 
